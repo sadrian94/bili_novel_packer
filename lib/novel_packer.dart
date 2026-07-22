@@ -17,6 +17,7 @@ import 'package:bili_novel_packer/util/sequence.dart';
 import 'package:bili_novel_packer/util/volume_util.dart';
 import 'package:console/console.dart';
 import 'package:html/dom.dart';
+import 'package:path/path.dart' as path;
 
 class NovelPacker {
   static final List<LightNovelSource> sources = [
@@ -65,29 +66,42 @@ class NovelPacker {
         .then((catalog) => this.catalog = catalog);
   }
 
-  Future<void> pack(PackArgument arg) async {
+  Future<List<String>> pack(PackArgument arg, {String? outputDirectory}) async {
+    List<String> epubPaths = [];
     if (!arg.combineVolume) {
       for (var volume in arg.packVolumes) {
         logger.i("开始打包 ${volume.catalog.novel.title} ${volume.volumeName}");
         _imageSequence.reset();
         _chapterSequence.reset();
-        await _packVolume(volume, arg.addChapterTitle);
+        epubPaths.add(
+          await _packVolume(
+            volume,
+            arg.addChapterTitle,
+            outputDirectory: outputDirectory,
+          ),
+        );
         logger.i("打包完成 ${volume.catalog.novel.title} ${volume.volumeName}");
       }
     } else {
       // 合并分卷
       String title = _sanitizeFileName(novel.title);
-      String path = "$title${Platform.pathSeparator}$title.epub";
-      logger.i("EPUB file: $path");
-      await _combineVolume(path, arg);
+      String epubPath = _outputPath(
+        directoryName: title,
+        fileName: "$title.epub",
+        outputDirectory: outputDirectory,
+      );
+      logger.i("EPUB file: $epubPath");
+      epubPaths.add(await _combineVolume(epubPath, arg));
     }
+    return epubPaths;
   }
 
-  Future<void> _combineVolume(
-    String path,
+  Future<String> _combineVolume(
+    String epubPath,
     PackArgument arg,
   ) async {
-    EpubPacker packer = EpubPacker(path);
+    Directory(path.dirname(epubPath)).createSync(recursive: true);
+    EpubPacker packer = EpubPacker(epubPath);
     packer.docTitle = novel.title;
     packer.creator = novel.author;
     packer.source = novel.url;
@@ -143,6 +157,7 @@ class NovelPacker {
     }
     packer.pack();
     Console.write("打包完成: ${packer.absolutePath}\n");
+    return packer.absolutePath;
   }
 
   Future<Document> _resolveChapter(
@@ -181,12 +196,15 @@ class NovelPacker {
     }
   }
 
-  Future<void> _packVolume(
+  Future<String> _packVolume(
     Volume volume,
-    bool addChapterTitle,
-  ) async {
+    bool addChapterTitle, {
+    String? outputDirectory,
+  }) async {
     Console.write("开始打包 ${volume.volumeName}...\n");
-    EpubPacker packer = EpubPacker(_getEpubName(volume));
+    String epubPath = _getEpubName(volume, outputDirectory: outputDirectory);
+    Directory(path.dirname(epubPath)).createSync(recursive: true);
+    EpubPacker packer = EpubPacker(epubPath);
     packer.docTitle = "${volume.catalog.novel.title} ${volume.volumeName}";
     if (volume.volumeName.startsWith(volume.catalog.novel.title)) {
       packer.docTitle = volume.volumeName;
@@ -238,6 +256,7 @@ class NovelPacker {
     packer.pack();
     logger.i("EPUB file: ${packer.absolutePath}");
     Console.write("打包完成: ${packer.absolutePath}\n\n");
+    return packer.absolutePath;
   }
 
   Future<void> _resolveImages(
@@ -312,16 +331,40 @@ class NovelPacker {
     }
   }
 
-  String _getEpubName(Volume volume) {
+  String _getEpubName(Volume volume, {String? outputDirectory}) {
     String title = _sanitizeFileName(volume.catalog.novel.title);
     String volumeName = _sanitizeFileName(volume.volumeName);
     if (volumeName == "") {
-      return "$title${Platform.pathSeparator}$title.epub";
+      return _outputPath(
+        directoryName: title,
+        fileName: "$title.epub",
+        outputDirectory: outputDirectory,
+      );
     }
     if (volumeName.startsWith(title)) {
-      return "$title${Platform.pathSeparator}$volumeName.epub";
+      return _outputPath(
+        directoryName: title,
+        fileName: "$volumeName.epub",
+        outputDirectory: outputDirectory,
+      );
     }
-    return "$title${Platform.pathSeparator}$title $volumeName.epub";
+    return _outputPath(
+      directoryName: title,
+      fileName: "$title $volumeName.epub",
+      outputDirectory: outputDirectory,
+    );
+  }
+
+  String _outputPath({
+    required String directoryName,
+    required String fileName,
+    String? outputDirectory,
+  }) {
+    return path.join(
+      outputDirectory ?? Directory.current.path,
+      directoryName,
+      fileName,
+    );
   }
 
   String _sanitizeFileName(String name) {

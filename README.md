@@ -34,6 +34,23 @@
 
 ![02](./images/img_1.png)
 
+### App / 自动化 CLI
+
+bin/cli.dart 提供给桌面应用调用的非交互式接口。它保留原有的日志输出，
+并额外输出以 @@BILINOVEL@@ 开头的 JSON 状态事件；调用方应只解析这些
+事件，不应依赖普通日志文本。
+
+    bili_novel_packer_cli.exe download --book-id 28 --volume 1 --output-dir C:\Books
+
+可选参数：--add-chapter-title。
+
+成功时最后一条机器事件为：
+
+    @@BILINOVEL@@{"event":"completed","epubPaths":["C:\\Books\\狼与辛香料\\狼与辛香料 1.epub"]}
+
+--volume 是从 1 开始的目录分卷序号。CLI 只会在 EPUB 文件实际写出后
+发出 completed 事件。
+
 
 ### 多看阅读
 
@@ -86,6 +103,7 @@
 或者执行
 ```
 dart compile exe bin/main.dart -o ./build/bili_novel_packer.exe
+dart compile exe bin/cli.dart -o ./build/bili_novel_packer_cli.exe
 ```
 
 ### 其他系统
